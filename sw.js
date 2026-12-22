@@ -1,6 +1,6 @@
 // Cache the static app only. No measurements or sign-in responses enter this cache.
-const CACHE = 'tangji-static-v1';
-const files = ['./','./app.js','./reports.js','./style.css','./friend.webp','./icon.svg','./icon-192.png','./icon-512.png','./breakfast.svg','./lunch.svg','./dinner.svg','./app.webmanifest'];
+const CACHE = 'tangji-static-v11';
+const files = ['./','./app.js?v=11','./reports.js','./style.css?v=11','./friend.webp','./icon.svg','./icon-192.png','./icon-512.png','./breakfast.svg','./lunch.svg','./dinner.svg','./app.webmanifest'];
 const assets = new Set(files.map(f=>new URL(f,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
@@ -21,6 +21,9 @@ self.addEventListener('fetch',event=>{
  event.respondWith((async()=>{
    const cached=await caches.match(req,{cacheName:CACHE});
    if(req.mode!=='navigate' && cached)return cached;
-   try {return await fetch(req)}catch(err){if(cached)return cached;throw err}
+   try {
+     const reply=await fetch(req);
+     return !reply.ok && cached ? cached : reply;
+   }catch(err){if(cached)return cached;throw err}
  })());
 });

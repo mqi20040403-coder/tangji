@@ -1,4 +1,414 @@
 'use strict';
+// A portable snapshot. The original tangji.local.v1 data and legacy JSON remain compatible.
+const vault = (() => {
+ const META='tangji.backup.status.v1', FORMAT='tangji.encrypted.v1';
+ const canEncrypt=!!(window.isSecureContext && window.crypto?.subtle);
+ let hasIDB=false;
+ try{hasIDB=!!window.indexedDB}catch{}
+ const canFolder=typeof window.showDirectoryPicker==='function' && hasIDB;
+ const enc=new TextEncoder(), utf8=new TextDecoder('utf-8',{fatal:true});
+ const random=n=>crypto.getRandomValues(new Uint8Array(n));
+ const hex=a=>Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');
+ const limit=24*1024*1024;
+ const b64=bytes=>{
+  let s='';
+  for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));
+  return btoa(s);
+ };
+ function un64(s,length){
+  if(typeof s!=='string'||s.length>limit||(length&&s.length!==4*Math.ceil(length/3)))throw Error();
+  const raw=atob(s);
+  if(length&&raw.length!==length)throw Error();
+  const out=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);
+  return out;
+ }
+ const now=()=>new Date().toISOString();
+ const displayDate=t=>{let d=new Date(t);return isNaN(d.getTime())?'时间未知':iso(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
+ const stamp=()=>today()+'_'+currentTime().replace(':','')+pad(new Date().getSeconds());
+ let candidate=null,unopened=null,viewData=null,restoreInfo=null,sequence=Promise.resolve(),busy=false;
+ function state(){
+  try{
+   const v=JSON.parse(localStorage.getItem(META));
+   return v&&typeof v==='object'?v:{};
+  }catch{return {}}
+ }
+ function update(props){
+  try{ localStorage.setItem(META,JSON.stringify({...state(),...props})); }
+  catch{ if(props.mode)throw Error('浏览器未能保存设置，请用手动备份。'); }
+  paint();
+ }
+ function setBusy(b){
+  busy=b;
+  if(dialog.open)for(const el of dialog.querySelectorAll('button,input'))el.disabled=b;
+ }
+ function release(){candidate=null;unopened=null;viewData=null;restoreInfo=null}
+ const errorMessage='未能打开文件。请核对备份密码，或选择另一份完整的糖记备份。';
+ async function derive(pass,salt){
+  const source=await crypto.subtle.importKey('raw',enc.encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},source,
+   {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ }
+ async function seal(data,cfg){
+  const iv=random(12), bytes=enc.encode(JSON.stringify({...data,createdAt:now()}));
+  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(FORMAT)},cfg.key,bytes);
+  return JSON.stringify({format:FORMAT,salt:cfg.salt,iv:b64(iv),data:b64(new Uint8Array(ciphertext))});
+ }
+ async function decrypt(doc,secret){
+  try{
+   if(doc.format!==FORMAT)throw Error();
+   const salt=un64(doc.salt,16),iv=un64(doc.iv,12),cipher=un64(doc.data);
+   const k=typeof secret==='string'?await derive(secret,salt):secret;
+   const result=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:enc.encode(FORMAT)},k,cipher);
+   return JSON.parse(utf8.decode(result));
+  }catch{throw Error(errorMessage)}
+ }
+ // Save only a non-exportable CryptoKey, never the password. The key is optional,
+ // persisted only on this browser after explicit setup, and never needed to restore.
+ async function config(op='read',value){
+  const store=await new Promise((resolve,reject)=>{
+   const req=indexedDB.open('tangji.backup.local',1);
+   req.onupgradeneeded=()=>req.result.createObjectStore('options');
+   req.onblocked=req.onerror=()=>reject(Error('无法打开备份设置，请先手动导出。'));
+   req.onsuccess=()=>resolve(req.result);
+  });
+  try{
+   return await new Promise((resolve,reject)=>{
+    const tx=store.transaction('options',op==='read'?'readonly':'readwrite'),obj=tx.objectStore('options');
+    const req=op==='write'?obj.put(value,'active'):op==='clear'?obj.delete('active'):obj.get('active');
+    tx.oncomplete=()=>resolve(req.result);
+    tx.onabort=tx.onerror=()=>reject(Error('无法保存自动备份设置。'));
+   });
+  }finally{store.close()}
+ }
+ const modeLabel=mode=>mode==='folder'?'自动写入文件夹':mode==='download'?'每次保存后下载':'未开启自动备份';
+ function status(){
+  const s=state();
+  if(storageError)return '无法读取本机数据';
+  if(s.result==='failed')return '备份未完成，请重试';
+  if(s.result==='pending')return '备份尚未完成';
+  if(s.result==='requested')return '已请求下载，请检查文件';
+  if(s.result==='verified')return '已核验 · '+displayDate(s.checked);
+  if(s.result==='changed'&&s.checked)return '有新改动未核验';
+  return db.records.length?'还没有核验过备份':'本机暂无记录';
+ }
+ function reminder(){
+  if(storageError)return '';
+  const s=state();
+  const trouble=['failed','pending'].includes(s.result);
+  if(!db.records.length&&!trouble&&s.result!=='requested')return btn('import',icon('undo',19)+'换了浏览器？从备份恢复','link full recoverLink');
+  const label=trouble?status():s.result==='requested'?'请确认备份文件已下载':s.result==='verified'?'最近核验于 '+displayDate(s.checked):'把记录另存到浏览器外';
+  const title=trouble?'检查备份':s.result==='verified'?'备份与换机':'备份记录';
+  return btn('vault',icon('shield',22)+'<span><b>'+title+'</b><small>'+label+'</small></span>'+icon('right',18),'vaultline '+(trouble?'attention':''));
+ }
+ function paint(){
+  const r=$('#backupReminder'),l=$('#backupLabel');
+  if(r)r.innerHTML=reminder();
+  if(l)l.textContent=status();
+ }
+ function guard(){
+  if(storageError||stale||snapshot!==localStorage.getItem(KEY))throw Error('本机记录已变化或暂时无法读取。请关闭窗口后重试。');
+ }
+ function hub(){
+  const s=state(),enabled=!!s.mode;
+  release();
+  show('vault','备份与换机',`<div class="vaultGuide">
+  <section class="vaultstatus"><strong>${status()}</strong>
+  <p>本机 ${db.records.length} 条记录 · ${modeLabel(s.mode)}</p>
+  ${s.checked&&s.result!=='verified'?'<p>上次核验 '+displayDate(s.checked)+'</p>':''}
+  ${s.attempt&&s.result==='requested'?'<p>上次请求 '+displayDate(s.attempt)+'</p>':''}
+  </section>
+  ${enabled&&s.mode==='folder'?'<p>修改记录后会更新专用文件夹中的加密文件。每天轮换两份。浏览器收回权限后请重新授权。</p>':''}
+  ${enabled&&s.mode==='download'?'<p>修改记录后会请求下载新文件。浏览器可能拦截或要求确认，请在“文件管理”中查看。</p>':''}
+  ${!canEncrypt?'<p class="error">当前环境不支持加密。可用下方明文备份，请单独妥善保管。</p>':''}
+  ${canEncrypt?btn(enabled?'vaultNow':'vaultSetup',icon('download',20)+(enabled?'立即备份':'设置加密备份'),'primary full'):''}
+  ${enabled&&s.mode==='folder'?btn('vaultPermit','重新授权文件夹并补存','soft full')+btn('vaultCopy','单独下载一份加密备份','soft full'):''}
+  ${enabled?btn('vaultSetup','重新设置方式或密码','link full')+btn('vaultOff','停用自动备份','link full'):''}
+  ${btn('import',icon('undo',19)+'打开、核验或恢复备份','soft full')}
+  <p>清理网站数据或换浏览器前，先打开最新备份核对内容。新设备需要备份文件和密码。丢失手机后，只有另存到其他设备的副本可用。</p>
+  <p>本机记录仍在当前浏览器，未额外加密。备份不上传。仅在私人设备上开启自动备份。</p>
+  <details><summary>旧版备份与存储选项${icon('down',18)}</summary>
+  <p>旧版 JSON 包含明文的血糖值和备注，请勿公开分享。</p>
+  ${btn('backup','下载旧版明文备份','soft full')}
+  ${navigator.storage?.persist?btn('vaultPersist','申请浏览器保留数据','link full')+'<p id="persistInfo">仅减少浏览器自动清理的风险，无法抵抗手动清除。</p>':''}
+  </details></div>`);
+ }
+ function setup(single=false){
+  if(!canEncrypt)return fail('此浏览器不支持加密备份。');
+  release();
+  const modes=[
+   ...(!single&&canFolder?[['folder','自动更新专用文件夹','首次选择一个专用空文件夹。写入后自动核验，授权失效时需要再次确认。']]:[]),
+   ...(!single&&hasIDB?[['download','每次保存后下载','每次生成一个新文件。可能弹出提示或被浏览器拦截，首次需要选回文件核验。']]:[]),
+   ['once','只下载这一份','仅导出当前记录，不保存密码或更改现有自动备份。']
+  ];
+  show('vaultSetup','加密备份',`<form id="protect" class="vaultGuide">
+  <p>选择保存方式</p>
+  ${modes.map(([v,l,d],i)=>`<label class="mode"><input type="radio" name="mode" value="${v}" ${i===0?'checked':''}><span>${l}<small>${d}</small></span></label>`).join('')}
+  ${!canFolder?'<p>当前浏览器未提供文件夹写入功能。</p>':''}
+  <label>设置备份密码（至少 10 个字符）<input type="password" name="newpass" required autocomplete="new-password" maxlength="128"></label>
+  <label>再次输入密码<input type="password" name="again" required maxlength="128" autocomplete="new-password"></label>
+  <p>请在其他安全位置记下密码，忘记后无法找回。${modes.length>1?'自动备份会在此浏览器保留加密密钥，日常记录无需再输密码。':''}</p>
+  <button type="submit" class="primary full">开始备份</button></form>`);
+ }
+ function assertEqual(data,expected){
+  if(JSON.stringify(clean(data))!==JSON.stringify(expected))throw Error('备份内容和本机记录不一致，请重新备份。');
+ }
+ function nameFile(){return '糖记_'+stamp()+'_'+hex(random(3))+'.json'}
+ function sendFile(body,filename){
+  const url=URL.createObjectURL(new Blob([body],{type:'application/json'}));
+  download(url,filename);setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }
+ async function writeFolder(cfg,body,data){
+  const dir=cfg.dir;
+  if(!dir||await dir.queryPermission({mode:'readwrite'})!=='granted')throw Error('请重新授权文件夹或改用文件下载。');
+  const label='糖记_'+today()+'_'+cfg.id+'_';
+  const choices=await Promise.all(['A','B'].map(async slot=>{
+   const name=label+slot+'.json';
+   let handle;
+   try{handle=await dir.getFileHandle(name)}catch(e){if(e.name==='NotFoundError')return {name,mtime:-1};throw e}
+   const file=await handle.getFile();
+   if(file.size>limit)throw Error('文件夹里存在同名文件。请换一个空文件夹。');
+   if(file.size){
+    const existing=JSON.parse(await file.text());
+    if(existing.salt!==cfg.salt)throw Error('请选择专用空文件夹。');
+    await decrypt(existing,cfg.key);
+   }
+   return {name,handle,mtime:file.lastModified};
+  }));
+  const out=choices.sort((a,b)=>a.mtime-b.mtime)[0];
+  const handle=out.handle||await dir.getFileHandle(out.name,{create:true});
+  const writer=await handle.createWritable();
+  try{await writer.write(body);await writer.close()}catch(err){try{await writer.abort()}catch{}throw err}
+  const saved=await (await handle.getFile()).text();
+  if(saved!==body)throw Error('未能核对写入文件，请检查存储空间。');
+  assertEqual(await decrypt(JSON.parse(saved),cfg.key),data);
+  return out.name;
+ }
+ async function enable(cfg){
+  guard();
+  await config('write',cfg);
+  const stored=await config();
+  if(!stored?.key||stored.id!==cfg.id)throw Error('该浏览器无法保存自动备份设置。');
+  guard();update({mode:cfg.mode,id:cfg.id,result:'verified',checked:now()});
+  if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
+ }
+ async function prepare(form){
+  guard();
+  const mode=form.elements.mode.value,pass=form.elements.newpass.value;
+  if(pass.trim().length<10||pass!==form.elements.again.value)return fail('两次密码须相同，且至少 10 个字符。');
+  const data=db;
+  setBusy(true);
+  try{
+   const dir=mode==='folder'?await window.showDirectoryPicker({mode:'readwrite',id:'tangji-backups'}):null;
+   const salt=random(16);
+   const cfg={mode,id:hex(random(6)),dir,salt:b64(salt),key:await derive(pass,salt)};
+   const body=await seal(data,cfg);
+   assertEqual(await decrypt(JSON.parse(body),cfg.key),data);
+   guard();
+   if(mode==='folder'){
+    const file=await writeFolder(cfg,body,data);
+    await enable(cfg);
+    show('vaultResult','自动备份已开启',`<div class="vaultGuide"><p>已从文件夹读回并核验 ${data.records.length} 条记录。</p>
+     <p class="vaultstatus">${file}</p><p>请另存备份密码。换机时按文件修改时间选最新一份。每天最多保留两份，请定期将最新文件复制到其他设备。</p>${btn('close','完成','primary full')}</div>`);
+   }else{
+    const filename=nameFile();
+    candidate={body,filename,cfg,data};
+    show('vaultTest',mode==='download'?'核验后开启自动备份':'保存并核验',`<div class="vaultGuide">
+    <p>已请求下载，请在手机的“文件管理”中找到下列文件。</p><p class="vaultstatus">${filename}</p>
+    <p>请选回刚下载的文件。核验只在本机进行，不会导入或更改记录。${mode==='download'?'核验通过后才会启用自动下载。':''}</p>
+    ${btn('vaultChoose','选择刚下载的文件','primary full')+btn('vaultAgain','未下载？再次下载','soft full')+btn('close','稍后再设置','link full')}</div>`);
+    sendFile(body,filename);
+   }
+  }finally{setBusy(false)}
+ }
+ async function verifyTrial(file){
+  const c=candidate;
+  if(!c||file.size>limit||await file.text()!==c.body)throw Error('请选择上面列出的同一份加密文件。');
+  guard();assertEqual(c.data,db);
+  if(c.cfg.mode==='download')await enable(c.cfg);
+  else update({result:'verified',checked:now()});
+  release();
+  show('vaultResult',c.cfg.mode==='download'?'自动下载已开启':'文件核验通过',`<div class="vaultGuide">
+  <p>已核对 ${db.records.length} 条记录及个人设置。请将密码和文件分开保管。</p>
+  ${c.cfg.mode==='download'?'<p>今后每次修改记录都会请求下载。请先试记一次，检查新文件是否出现。浏览器如有提示，请确认保存。</p>':''}
+  ${btn('close','完成','primary full')}</div>`);
+ }
+
+
+ function markFailure(){
+  update({result:'failed'});
+  if(!dialog.open)toast('本机记录已保存，外部备份未完成，请到设置中重试。');
+ }
+ function current(data,id){
+  return state().id===id && data===db && snapshot===localStorage.getItem(KEY);
+ }
+ // Serialize writes and drop superseded snapshots. Backup failures never roll back local saves.
+ function enqueue(manual=false){
+  const data=db,s=state();
+  if(!s.mode){if(s.checked)update({result:'changed'});return Promise.resolve()}
+  update({result:'pending'});
+  const run=async()=>{
+   if(!current(data,s.id))return;
+   try{
+    const cfg=await config();
+    if(!cfg||cfg.id!==s.id||cfg.mode!==s.mode)throw Error('本机备份设置已失效，请重新设置。');
+    const body=await seal(data,cfg);
+    if(!current(data,s.id))return;
+    if(cfg.mode==='folder'){
+     await writeFolder(cfg,body,data);
+     if(current(data,s.id))update({result:'verified',checked:now()});
+    }else{
+     sendFile(body,nameFile());
+     if(current(data,s.id))update({result:'requested',attempt:now()});
+    }
+    if(manual)hub();
+   }catch(e){
+    if(current(data,s.id))markFailure();
+    if(manual)throw e;
+   }
+  };
+  const job=sequence.then(()=>navigator.locks?.request?navigator.locks.request('tangji-file-write',run):run());
+  sequence=job.catch(()=>{});
+  return job;
+ }
+ function changed(){
+  try{enqueue().catch(markFailure)}catch{paint()}
+ }
+ function preview(data,encrypted){
+  const incoming=clean(data);
+  const ahead=incoming.records.some(r=>r.date>today());
+  viewData=incoming;
+  const currentMap=new Map(db.records.map(r=>[key(r),r])),fresh=[],diff=[];
+  let same=0;
+  for(const r of incoming.records){
+   const old=currentMap.get(key(r));
+   if(!old)fresh.push(r);
+   else if(JSON.stringify(old)===JSON.stringify(r))same++;
+   else diff.push([old,r]);
+  }
+  restoreInfo={incoming,fresh,diff};
+  const sameAll=JSON.stringify(incoming)===JSON.stringify(db);
+  const a=incoming.records[0],b=incoming.records.at(-1);
+  const result=sameAll?'内容与当前记录及设置一致':`新增 ${fresh.length} 条，完全相同 ${same} 条，有差异 ${diff.length} 条`;
+  const summary=`<div class="vaultstatus"><strong>${encrypted?'已解密':'旧版明文文件'} · ${incoming.records.length} 条记录</strong>
+   <p>生成于 ${displayDate(data.createdAt)}</p>${a?'<p>'+a.date+' 至 '+b.date+'</p>':''}</div>`;
+  const conflicts=diff.length?`<details><summary>核对 ${diff.length} 条差异${icon('down',16)}</summary>
+   <p>默认保留本机值。请核对测量时间、数值及备注，仅勾选要替换的记录。单位 mmol/L。</p>
+   ${diff.map(([l,r],i)=>`<div class="conflict"><b>${r.date}　${names[r.slot]}</b>
+    <div>本机　${describe(l)}</div><div>文件　${describe(r)}</div>
+    <label class="checkline"><input type="checkbox" data-take="${i}">改用这条文件记录</label></div>`).join('')}</details>`:'';
+  const applicable=!sameAll&&!storageError&&!ahead;
+  show('vaultPreview','备份内容',`<div class="vaultGuide">${summary}
+   <p>${result}。${applicable?'合并时已有目标优先，文件中缺少的记录不会从本机删除。':''}</p>
+   ${ahead?'<p>文件中有记录晚于本机日期，暂时只能查看。请核对时区和日期后再合并。</p>':''}
+   ${applicable?conflicts:''}
+   <p>仅查看不会写入本机记录。请只合并同一人的备份。</p>
+   ${a?btn('vaultView','仅查看文件中的记录','soft full'):''}
+   ${applicable?btn('vaultReview','核对合并内容','primary full'):''}
+   ${sameAll&&!ahead&&!storageError?btn('vaultConfirm','确认已核验','primary full'):''}
+   ${btn('close','关闭','link full')}</div>`);
+ }
+ function describe(r){
+  return r.time+'　'+val(r.value)+Object.entries(notes).filter(([f])=>r[f]).map(([f,l])=>`<small>${l}　${escapeHTML(r[f])}</small>`).join('');
+ }
+ function view(offset){
+  const list=viewData.records,n=list.length;
+  const rows=list.slice(Math.max(0,n-offset-20),n-offset).reverse();
+  show('vaultView','只读查看',`<div class="vaultGuide">
+   <p>文件共 ${n} 条 · mmol/L · 未导入本机</p>
+   ${rows.map(r=>`<div class="conflict"><b>${r.date}　${names[r.slot]}</b><div>${describe(r)}</div></div>`).join('')}
+   ${offset+20<n?btn('vaultView:'+(offset+20),'更早的记录','soft full'):''}
+   ${offset>0?btn('vaultView:'+(offset-20),'更新的记录','soft full'):''}
+   ${btn('close','退出查看','primary full')}</div>`);
+ }
+ function confirmMerge(){
+  guard();
+  const {incoming,fresh,diff}=restoreInfo;
+  if(incoming.records.some(r=>r.date>today()))throw Error('有记录晚于本机日期，暂时只能查看。');
+  const replace=new Map();
+  for(const choice of document.querySelectorAll('[data-take]:checked')){
+   const r=diff[Number(choice.dataset.take)][1];replace.set(key(r),r);
+  }
+  const merged=db.records.map(r=>replace.get(key(r))||r).concat(fresh);
+  const targets={...incoming.targets,...db.targets},count=Object.keys(targets).length-Object.keys(db.targets).length;
+  backup={...db,records:merged,targets,large:db.records.length||db.large?db.large:incoming.large};
+  show('merge','确认合并',`<div class="vaultGuide">
+   <p>新增 <b>${fresh.length}</b> 条，替换 <b>${replace.size}</b> 条。新增目标 ${count} 个。</p>
+   <p>合并后共 ${merged.length} 条。${replace.size?'被替换的原数值和备注将被覆盖，请先确认已有备份。':''}</p>
+   ${btn('merge','确认合并','primary full')+btn('close','取消','link full')}</div>`);
+ }
+ async function openFile(file){
+  if(!file||busy)return;
+  setBusy(true);
+  try{
+   if(whichModal==='vaultTest'&&candidate)return await verifyTrial(file);
+   if(file.size>limit)throw Error('文件过大，请选择糖记导出的 JSON 文件。');
+   const data=JSON.parse(await file.text());
+   if(data?.format!==undefined){
+    if(data.format!==FORMAT)throw Error('暂不支持此备份版本。');
+    if(!canEncrypt)throw Error('请在支持加密的浏览器里打开糖记的 HTTPS 网址。');
+    unopened=data;
+    show('unlock','打开加密备份',`<form id="unlockBackup" class="vaultGuide"><p>密码仅在本机用于解密，打开文件不会自动导入。</p>
+     <label>备份密码<input type="password" name="secret" required autocomplete="off" maxlength="128"></label>
+     <button class="primary full" type="submit">解密并预览</button></form>`);
+   }else preview(data,false);
+  }catch(e){
+   const msg=e instanceof SyntaxError?'文件无法识别，请选择糖记 JSON 备份。':e.message;
+   if(whichModal==='vaultTest')fail(msg);
+   else show('vaultError','无法打开文件','<p>'+escapeHTML(msg)+'</p>'+btn('import','重新选择文件','soft full'));
+  }finally{setBusy(false)}
+ }
+ async function submit(form){
+  if(busy)return;
+  try{
+   if(form.id==='protect')await prepare(form);
+   if(form.id==='unlockBackup'){
+    setBusy(true);
+    const data=await decrypt(unopened,form.elements.secret.value);
+    unopened=null;preview(data,true);
+   }
+  }catch(e){if(e.name!=='AbortError')fail(e.name==='Error'?e.message:'未能完成操作。请检查文件权限，或改用手动下载。')}
+  finally{setBusy(false)}
+ }
+ async function action(a,v){
+  if(busy)return;
+  try{
+   switch(a){
+    case 'vault':return hub();
+    case 'vaultSetup':return setup();
+    case 'vaultCopy':return setup(true);
+    case 'vaultView':return view(Number(v)||0);
+    case 'vaultChoose':return $('#restore').click();
+    case 'vaultAgain':return sendFile(candidate.body,candidate.filename);
+    case 'vaultReview':return confirmMerge();
+    case 'vaultConfirm':
+     guard();assertEqual(viewData,db);update({result:'verified',checked:now()});closeSheet();toast('文件已核验，未改动本机记录');return;
+    case 'vaultOff':
+     return show('vaultOff','停用自动备份',`<p>将移除此浏览器保存的备份密钥和设置。已有记录和文件仍会保留，旧备份需要原密码才能打开。</p>${btn('vaultStop','确认停用','primary full')+btn('vault','取消','link full')}`);
+    case 'vaultStop':
+     setBusy(true);await sequence;update({mode:null,id:null});
+     try{await config('clear')}catch{throw Error('已停用，但无法确认密钥移除。请检查浏览器的存储权限。')}
+     return hub();
+    case 'vaultPermit':
+     setBusy(true);
+     {const cfg=await config();
+      if(!cfg?.dir||await cfg.dir.requestPermission({mode:'readwrite'})!=='granted')throw Error('未获得文件夹权限，请重新设置或改用文件下载。');}
+     // Continue with an immediate catch-up write.
+    case 'vaultNow':
+     guard();setBusy(true);await enqueue(true);return;
+    case 'vaultPersist':
+     {const allowed=await navigator.storage.persist();
+      $('#persistInfo').textContent=allowed?'已获得保留权限。手动清除网站数据仍会删除记录。':'未获权限，请保留浏览器外的备份。';}return;
+   }
+  }catch(e){fail(e.name==='Error'?e.message:'未完成备份，请检查文件夹权限或改用下载。')}
+  finally{setBusy(false)}
+ }
+ addEventListener('storage',e=>{if(e.key===META)paint()});
+ return {get busy(){return busy},action,submit,hub,openFile,release,changed,status,reminder};
+})();
+
+
+'use strict';
 const $ = sel=>document.querySelector(sel), root=$('#app'), dialog=$('#modal');
 const escapeHTML = x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons={
@@ -73,7 +483,7 @@ function save(next){
   if(storageError)throw Error(storageError);
   if(stale||localStorage.getItem(KEY)!==snapshot)throw Error('另一页面已更新数据。请关闭此窗口后重新打开记录。');
   let normal=clean(next),json=JSON.stringify(normal);
-  localStorage.setItem(KEY,json);snapshot=json;db=normal;return true;
+  localStorage.setItem(KEY,json);snapshot=json;db=normal;vault.changed();return true;
  }catch(e){fail(e.name==='Error'?e.message:'未能保存。请检查浏览器存储空间和权限，然后重试。');return false}
 }
 addEventListener('storage',e=>{if(e.key===KEY||e.key===null){if(dialog.open){stale=true;fail('其他页面已更新。关闭窗口即可刷新。')}else{read();render()}}});
@@ -88,8 +498,8 @@ function show(type,title,content,style=''){
  document.body.classList.add('locked');dialog.scrollTop=0;
 }
 function closeSheet(){
- if(reportBusy)return;
- dialog.close();document.body.classList.remove('locked');whichModal='';backup=null;
+ if(reportBusy||vault.busy)return;
+ vault.release();dialog.close();dialog.innerHTML='';document.body.classList.remove('locked');whichModal='';backup=null;
  if(stale){read();render()}
  for(let url of downloadURLs.splice(0))setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
@@ -124,7 +534,7 @@ function home(){
  ${quick(list)}
  <section class="panel smalltrend"><div class="spread"><h2>${icon('chart',24)}近 7 天趋势</h2>${btn('moretrend','查看详情'+icon('right',17),'link')}</div>
  ${miniTrend(day)}</section>
- </div>`;
+ </div><div id="backupReminder" aria-live="polite">${vault.reminder()}</div>`;
 }
 function quick(list){
  const filled=Object.fromEntries(list.map(r=>[r.slot,r]));
@@ -264,7 +674,7 @@ function saveEntry(form){
  for(let k in notes)f[k]=f[k].trim();
  if(!save({...db,records:[...rest,f]}))return;
  day=f.date;month=day.slice(0,7);
- closeSheet();render();toast('已保存 · '+names[f.slot]+' '+val(f.value)+' mmol/L');
+ closeSheet();render();toast('已存本机 · '+names[f.slot]+' '+val(f.value)+' mmol/L');
 }
 function pickday(){
  show('pickday','选择日期',`<form id="chooseDate"><label>日期<input name="date" type="date" required min="1900-01-01" max="${today()}" value="${day}"></label><div class="formactions">${btn('current','回到今天','soft')}<button class="primary">确定</button></div></form>`);
@@ -285,10 +695,11 @@ function settings(){
  ${settingRow('install','phone','添加到手机桌面','查看操作方法')}</section></div>
  <div><h3>我的数据</h3><section class="panel">
  ${settingRow('report','export','导出就医报告','Excel、PDF 或微信长图')}
- ${settingRow('backup','download','备份全部记录',db.records.length+' 条测量记录及个人设置')}
- ${settingRow('import','undo','恢复备份','从糖记 JSON 备份导入')}
- </section><p class="hint">记录只存在当前设备的此浏览器中。清除网站数据、更换设备或使用隐私浏览可能造成记录丢失。请定期备份并妥善保管。</p></div>
- </div><section class="panel about"><h2>${icon('info')}关于糖记</h2><p>本应用用于记录和回顾个人自测数据，单位为 mmol/L。统计结果仅反映已录入的读数。请与医生确认个人目标及治疗方案。</p></section>`;
+ ${settingRow('vault','shield','备份与换机','<span id="backupLabel">'+vault.status()+'</span>')}
+ ${settingRow('backup','download','备份全部记录','旧版明文 JSON，含个人健康信息')}
+ ${settingRow('import','undo','恢复备份','查看或合并加密及旧版 JSON 文件')}
+ </section><p class="hint">日常记录保存在当前浏览器。清除网站数据或换机前，先在“备份与换机”中核验备份。请在另一台设备保留副本，密码分开存放。</p></div>
+ </div><section class="panel about"><h2>${icon('info')}关于糖记 <small>v1.1</small></h2><p>本应用用于记录和回顾个人自测数据，单位为 mmol/L。统计结果仅反映已录入的读数。请与医生确认个人目标及治疗方案。</p></section>`;
 }
 function targetForm(){
  show('targets','个人血糖目标',`<form id="goals"><p class="intro">按医生建议填写上下限，单位 mmol/L。留空表示不判断该时段。修改后所有历史记录也会按新目标统计。</p>
@@ -317,9 +728,6 @@ function installHelp(){
  <h3>其他安卓手机</h3><p>打开浏览器菜单，选择“安装应用”或“添加到主屏幕”。选项以手机实际显示为准。</p>
  <p class="hint">建议从桌面图标打开后再开始记录。浏览器和桌面应用可能使用不同的本机存储空间。</p></div>`);
 }
-function privacy(){
- show('privacy','本机存储与备份',`<div class="guide"><p>现有 ${db.records.length} 条记录。糖记将血糖值、备注和目标保存在当前浏览器，无云端同步。</p><p>手机丢失、清理浏览器数据或退出隐私模式都可能使记录丢失。请定期导出 JSON 文件，并保存在私密位置。</p><p>备份文件包含全部健康信息，未加密。更换设备后，可在“设置”中选择“恢复备份”。</p>${btn('backup',icon('download')+'备份全部记录','primary full')}${btn('import','恢复备份','link full')}</div>`);
-}
 function download(url,name){
  const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
 }
@@ -328,19 +736,7 @@ function backupAll(){
  const url=URL.createObjectURL(new Blob([JSON.stringify({...db,createdAt:new Date().toISOString()},null,2)],{type:'application/json'}));
  download(url,'糖记_全部备份_'+today()+'.json');setTimeout(()=>URL.revokeObjectURL(url),60000);toast('请在下载中确认并妥善保管备份文件');
 }
-async function importFile(file){
- if(!file)return;
- try{
-  if(file.size>24*1024*1024)throw Error('文件过大，请选择糖记导出的备份。');
-  const data=clean(JSON.parse(await file.text()));
-  if(data.records.some(r=>r.date>today()))throw Error('备份中含未来日期，请核对设备时间。');
-  const keys=new Set(db.records.map(key)),fresh=data.records.filter(r=>!keys.has(key(r))),skip=data.records.length-fresh.length;
-  show('merge','确认恢复备份',`<div class="guide"><p>备份包含 ${data.records.length} 条记录和 ${Object.keys(data.targets).length} 个目标。</p><p>将新增 <b>${fresh.length}</b> 条记录。重复的 ${skip} 条保留本机版本。已有的目标设置优先保留。</p>
-  ${btn('merge','确认合并','primary full')}${btn('close','取消','link full')}</div>`);
-  backup={...db,records:db.records.concat(fresh),targets:{...data.targets,...db.targets},large:db.records.length||db.large?db.large:data.large};
- }catch(e){const msg=e instanceof SyntaxError?'文件无法识别，请选择糖记导出的 JSON 备份。':e.message;show('import','无法导入备份','<p>'+escapeHTML(msg)+'</p>'+btn('import','重新选择','soft full'))}
-}
-$('#restore').onchange=e=>{const f=e.target.files[0];e.target.value='';importFile(f)};
+$('#restore').onchange=e=>{const f=e.target.files[0];e.target.value='';vault.openFile(f)};
 
 let reportFiles=[],preset=30,notesIncluded=true;
 function openReport(){
@@ -395,8 +791,9 @@ function go(p){
  selectedPoint='';render();window.scrollTo(0,0);
 }
 document.addEventListener('click',async e=>{
- const button=e.target.closest('[data-act]');if(!button||button.disabled||reportBusy)return;
+ const button=e.target.closest('[data-act]');if(!button||button.disabled||reportBusy||vault.busy)return;
  let [a,v]=button.dataset.act.split(':');
+ if(a.startsWith('vault'))return vault.action(a,v);
  switch(a){
  case 'nav':return go(v);
  case 'slot':return openRecord(v);
@@ -419,13 +816,13 @@ document.addEventListener('click',async e=>{
  }
  case 'large':if(!save({...db,large:!db.large}))return;break;
  case 'targets':return targetForm();
- case 'privacy':return privacy();
+ case 'privacy':return vault.hub();
  case 'report':return openReport();
  case 'preset':preset=Number(v);if(!isDate(end)||end>today())end=today();start=shift(end,1-preset);return reportForm();
  case 'format':return exportReport(v);
  case 'again':return reportForm();
  case 'share':try{await navigator.share({files:reportFiles})}catch(err){if(err.name!=='AbortError')fail('当前浏览器无法直接分享，请下载后发送。')}return;
- case 'backup':return backupAll();
+ case 'backup':if(dialog.open)closeSheet();return backupAll();
  case 'install':return installHelp();
  case 'installNow':if(installEvent){await installEvent.prompt();installEvent=null;closeSheet()}return;
  case 'import':return $('#restore').click();
@@ -435,6 +832,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('submit',e=>{
  e.preventDefault();const f=e.target;
+ if(f.id==='protect'||f.id==='unlockBackup')return vault.submit(f);
  if(f.id==='entry')saveEntry(f);
  if(f.id==='goals')saveGoals(f);
  if(f.id==='chooseDate')setDay(f.elements.date.value);
