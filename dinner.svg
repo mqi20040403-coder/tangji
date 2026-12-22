@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <defs>
+    <radialGradient id="cast"><stop stop-color="#ae4530" stop-opacity=".43"/><stop offset="1" stop-color="#782436" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glaze" cx=".25" cy="0" r=".92"><stop stop-color="#ffe6ac"/><stop offset=".27" stop-color="#ffac79"/><stop offset=".62" stop-color="#fb724f"/><stop offset=".88" stop-color="#e34933"/><stop offset="1" stop-color="#c9342b"/></radialGradient>
+    <linearGradient id="foot"><stop stop-color="#e0573e"/><stop offset="1" stop-color="#96262a"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".75" y2="1"><stop stop-color="#ffd3a6"/><stop offset="1" stop-color="#fff2d3"/></linearGradient>
+    <linearGradient id="wood" x1=".31" y1=".12" x2=".54" y2=".8"><stop stop-color="#743a28"/><stop offset=".5" stop-color="#9c4c2b"/><stop offset="1" stop-color="#50231c"/></linearGradient>
+    <linearGradient id="pasta" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#fff7a7"/><stop offset=".56" stop-color="#ffdf62"/><stop offset="1" stop-color="#ffb436"/></linearGradient>
+    <radialGradient id="soup" cy=".25" r=".74"><stop stop-color="#f3bb31"/><stop offset=".86" stop-color="#d97722"/><stop offset="1" stop-color="#c04a1e"/></radialGradient>
+    <radialGradient id="leaf" cx=".4" cy=".26" r=".8"><stop stop-color="#b0d936"/><stop offset="1" stop-color="#359641"/></radialGradient>
+    <path id="noodles" d="M10 50C14 41 23 43 30 50S49 55 51 48Q53 43 51 36V25M13 57Q16 45 27 55T51 57Q63 52 58 36T57 23M22 60Q30 64 43 65M26 45Q35 42 39 48Q47 53 45 40V27M40 41V29M33 41V31M60 61Q63 53 73 54T89 48M68 61Q81 62 84 56"/>
+  </defs>
+  <ellipse cx="51" cy="90" rx="39" ry="10" fill="url(#cast)"/>
+  <path d="M30 79V88C31 95 69 95 70 88V79Z" fill="url(#foot)"/>
+  <path d="M3 48C7 74 26 88 50 89Q88 89 97 48" fill="url(#glaze)"/>
+  <ellipse cx="50" cy="48.5" rx="47" ry="18" fill="#b94329"/>
+  <ellipse cx="50" cy="50" rx="43" ry="15.5" fill="url(#soup)"/>
+  <path d="M19 40L85 2Q89 0 90 5Q90 7 87 8L20 43Q17 43 19 40Z" fill="url(#wood)"/>
+  <path d="M34 47C17 45 9 33 16 28C21 24 31 31 34 47" fill="url(#leaf)"/>
+  <path d="M30 44Q14 34 9 40Q6 48 30 44" fill="url(#leaf)"/>
+  <path d="M19 32L31 44" stroke="#c4e769" stroke-width="2.5" stroke-linecap="round"/>
+  <use href="#noodles" fill="none" stroke="#da771a" stroke-width="6" stroke-linecap="round"/>
+  <use href="#noodles" fill="none" stroke="url(#pasta)" stroke-width="4.4" stroke-linecap="round"/>
+  <path d="M23 36L95 13Q99 13 99 17Q99 19 96 20L24 39Q20 39 23 36Z" fill="url(#wood)"/>
+  <path d="M33 35Q32 28 36 29M39 33Q37 26 42 25M45 32Q44 23 48 22M51 30Q50 20 54 19M57 28Q55 18 59 17" stroke="#db8218" stroke-width="5.7" stroke-linecap="round" fill="none"/>
+  <path d="M33 34Q32 28 36 29M39 32Q37 26 42 25M45 31Q44 23 48 22M51 29Q50 20 54 19M57 27Q55 18 59 17" stroke="#ffe576" stroke-width="4.1" stroke-linecap="round" fill="none"/>
+  <g transform="translate(73 44) rotate(-29)">
+    <ellipse rx="14.5" ry="10.5" fill="#ed9a6e" cy="2"/>
+    <ellipse rx="14.5" ry="10.5" fill="#fff7eb"/>
+    <path d="M7 4C3 9-10 7-10 0C-10-8 9-9 9-1C9 4-2 5-3 1Q-4-1 1-1" fill="none" stroke="#ff8c8b" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <path fill="none" stroke="#4c9a27" stroke-width="3" stroke-linecap="round" d="M16 50l4-2M27 46l3 3m22 2 3 1m-15 4 4-2m32 5 3-3m-14 2-3 1"/>
+  <path d="M3 48C6 70 94 71 97 48Q88 89 50 89Q12 88 3 48" fill="url(#glaze)"/>
+  <path d="M4 47C6 71 94 71 96 47" stroke="url(#rim)" stroke-width="4.6" stroke-linecap="round" fill="none"/>
+  <path d="M14 64Q19 72 27 74" stroke="#fff2d9" stroke-opacity=".65" stroke-width="4" fill="none" stroke-linecap="round"/>
+</svg>
