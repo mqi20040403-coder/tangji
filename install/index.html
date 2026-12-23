@@ -1,53 +1,58 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow,noarchive">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';img-src 'self';base-uri 'none';form-action 'none'">
-<meta name="theme-color" content="#f5f5f9">
-<link rel="icon" href="../icon-192.png">
-<title>糖记验证版 · 下载安装与测试</title>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f7fa"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="../icon-192.png"><title>糖记 2.0 · 安装与记录迁移</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#1e2432;background:#f5f5f9;font:1.15rem/1.55 -apple-system,BlinkMacSystemFont,"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
-main{max-width:990px;margin:auto;padding:20px 15px 48px}header,.brand,.line,.item,.tag{display:flex;align-items:center;gap:12px}header{justify-content:space-between;margin:0 3px 17px}
-.brand{font-size:1.38rem;font-weight:700}.brand img{border-radius:12px}.tag{border-radius:40px;background:#e8e9f1;color:#474e65;padding:.33em .92em;font-size:.94rem;font-weight:600}
-.stack{display:grid;gap:15px;align-items:start}section,aside{padding:22px 19px;background:#fff;border-radius:25px;box-shadow:0 3px 12px #24253c05}
-h1,h2,p{margin:0}h1{font-size:1.7rem;letter-spacing:.01em}h2{font-size:1.3rem;margin-bottom:9px}p{margin-top:7px}small{font-size:.94rem;color:#5d6375}strong{font-weight:650}
-.cover{background:linear-gradient(148deg,#fff 10%,#fff4f5 98%);border:1px solid #fff}
-.hint{font-size:1.07rem;margin:15px 0;color:#743808;background:#fff1db;padding:11px 13px;border-radius:14px}
-a{color:#bd1b3f;text-decoration:underline;text-underline-offset:3px}.download{border-radius:17px;display:flex;align-items:center;justify-content:center;padding:16px 8px;background:#c72347;color:white;font-weight:700;text-decoration:none;gap:10px;font-size:1.28rem;box-shadow:0 6px 18px #c7234721}
-.download:active{background:#991535}a:focus-visible,summary:focus-visible{outline:3px solid #166fc7;outline-offset:3px}
-.status{margin:10px 0 16px;text-align:center;display:block;color:#5b5667}.sub{font-size:1.04rem;color:#4e5669}
-ol{list-style:none;padding:0;margin:0;counter-reset:step}li{display:grid;grid-template-columns:35px 1fr;gap:12px;margin:0;padding:15px 0;counter-increment:step}
-li+li{border-top:1px solid #ebecf1}li:before{content:counter(step);text-align:center;border-radius:50%;font-weight:700;color:#bd1d3c;background:#ffeaf0;line-height:35px;height:35px}
-li b{font-size:1.16rem}li p{margin:4px 0 0;color:#4c5567;font-size:1.06rem}summary{cursor:pointer;font-weight:650;padding:13px 0}details{border-top:1px solid #e6e7ed;margin-top:12px;font-size:1rem}
-details p{margin-bottom:12px}code{font-size:.89rem;overflow-wrap:anywhere;display:block;color:#42475a}footer{margin:21px 3px;color:#5e6072;font-size:.97rem}.check{background:#e4f6f0;color:#135f50;border-radius:16px;padding:13px 15px;font-size:1.04rem}
-@media(min-width:760px){main{padding:38px 24px}.stack{grid-template-columns:1fr 1.08fr;gap:22px}section,aside{padding:26px}}@media(max-width:360px){main{padding:14px 10px 35px}section,aside{padding:17px 14px}}
-</style></head>
+*{box-sizing:border-box}body{margin:0;font:1.16rem/1.6 -apple-system,BlinkMacSystemFont,"HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",sans-serif;background:#f6f6fa;color:#202332}
+main{max-width:1040px;margin:auto;padding:18px 15px max(42px,env(safe-area-inset-bottom))}header,.brand,.tag,.hero,.line,.cta,.secondary{display:flex;align-items:center}
+header{justify-content:space-between;margin:0 3px 16px}.brand{font-size:1.45rem;gap:10px;font-weight:bold}.brand img{border-radius:12px}
+.tag{font-size:.94rem;letter-spacing:.035em;color:#8d253a;background:#ffe6ec;border-radius:40px;padding:5px 14px;font-weight:600}
+.grid{display:grid;gap:16px;align-items:start}.card{border-radius:24px;background:#fff;padding:21px 18px;min-width:0;box-shadow:0 3px 9px #20233204}
+.cover{background:linear-gradient(146deg,#fff 0%,#fff7f8 62%,#ffeff0);border:1px solid #fff}
+h1,h2,h3,p,ol{margin:0}h1{font-size:1.8rem;letter-spacing:.015em;line-height:1.3}h2{font-size:1.36rem;line-height:1.4}h3{font-size:1.16rem;line-height:1.5}p{margin-top:6px}a{color:#b91239;text-underline-offset:4px}
+.hero{justify-content:space-between;gap:4px}.hero img{width:30%;max-width:124px;object-fit:contain}.hero p,.info,.sub{color:#555c71;font-size:1.01rem}.warn,.ok,.stepbox{border-radius:16px;padding:13px 14px;margin-top:13px;background:#fff0d6;color:#794009;font-size:1.06rem}
+.ok{background:#e2f6ee;color:#135e50}.stepbox{color:#404658;background:#f4f5f9}
+.cta,.secondary{font-weight:650;min-height:59px;border-radius:17px;text-decoration:none;justify-content:center;gap:10px;background:#ca2044;color:#fff;font-size:1.22rem;margin-top:16px;padding:12px;box-shadow:0 4px 12px #c220411c}
+.cta:active{background:#9c1633}.secondary{background:#fff;color:#bc173b;font-size:1.08rem;border:1px solid #f1d4da;box-shadow:none;margin:10px 0}
+.meta{text-align:center;color:#666575;font-size:.94rem;margin-top:8px}ol{list-style:none;padding:0;counter-reset:step}
+li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:11px;padding:18px 0;counter-increment:step}
+li:before{content:counter(step);text-align:center;line-height:34px;height:34px;background:#ffe9ef;color:#bd183c;border-radius:50%;font-weight:bold}
+li+li,details{border-top:1px solid #ebeaf0}li p{color:#464f62;font-size:1.07rem}b,strong{font-weight:650;color:inherit}details{margin-top:12px;font-size:1rem}summary{cursor:pointer;font-weight:650;padding:12px 0}details p{margin:0 0 10px}
+code{display:block;font-size:.92rem;overflow-wrap:anywhere;color:#52596b}.help{margin-top:16px}.help details:last-child summary{padding-bottom:2px}
+footer{font-size:.96rem;color:#595e71;margin:18px 4px}#guide{scroll-margin:16px}a:focus-visible,summary:focus-visible{outline:3px solid #376ec9;outline-offset:4px}
+@media(min-width:760px){.grid{grid-template-columns:1fr 1.18fr;gap:22px}main{padding:32px 24px 48px}.card{padding:25px 23px}}
+@media(max-width:371px){main{padding:14px 10px 40px}.card{padding:18px 14px}li{gap:8px;grid-template-columns:31px minmax(0,1fr)}h1{font-size:1.6rem}}
+@media(max-width:759px){.grid>div{display:contents}.help{order:3;margin:0}.cover{order:1}#guide{order:2}} .hero h1{font-size:clamp(24px,7vw,28px)}.hero b{white-space:nowrap}</style></head>
 <body><main>
-<header><div class="brand"><img src="../icon-192.png" alt="" width="43" height="43">糖记</div><span class="tag">Mate X5 试用</span></header>
-<div class="stack">
-<section class="cover">
-<h1>安装糖记验证版</h1>
-<p class="sub">用一条示例试试离线记录和备份。<br><strong>请勿输入真实血糖，原来的糖记照常用。</strong></p>
-<div class="hint">微信里请先点右上角 <b>···</b>，选择<b>在浏览器打开</b>。</div>
-<a class="download" href="Tangji-2.0-pilot1.apk" download="Tangji-2.0-pilot1.apk"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>下载糖记验证版</a>
-<small class="status">Android 安装包 · 2.0 验证版 1 · 45 KB</small>
-<p><strong>下载后</strong>，打开安装包，核对应用名称是「糖记验证版」。如提示使用卓易通，能否安装以手机提示为准。</p>
-<p class="sub">若提示风险、不兼容或要求关闭安全防护，请停止安装，把提示截图发给家人。请勿卸载原来的糖记。</p>
-<details><summary>查看安装包校验信息</summary><p>应用标识<code>io.github.mqi20040403.tangji</code></p><p>安装包 SHA-256<code>fa404d3f4ca2308265f3a905d6f3140ca8dc5d28a13d7025d2477cd34ee25d64</code></p><p>签名证书 SHA-256<code>ff12d3cb2baf10634495edea37393b7b5f93d56903bc076584bf6301d2634cf6</code></p></details>
+<header><div class="brand"><img src="../icon-192.png" width="43" height="43" alt="">糖记</div><span class="tag">安卓正式版</span></header>
+<div class="grid"><div style="min-width:0"><section class="cover card">
+<div class="hero"><div><h1>安装糖记 2.0</h1><p>离线记血糖 · 无需账号<br>保留原有记录和个人目标</p></div><img src="../friend.webp" alt=""></div>
+<div class="warn"><b>以前用网页版记过血糖？</b><br>请先<a href="#guide">备份原记录</a>，不要清理浏览器数据，也不用卸载验证版。</div>
+<p style="margin-top:16px">微信里先点右上角 <strong>···</strong>，<br>再选择<strong>「在浏览器打开」</strong>。</p>
+<a href="Tangji-2.0.0.apk" download="Tangji-2.0.0.apk" class="cta"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>下载糖记 2.0</a>
+<div class="meta">Android 安装包 · 2.0.0 · 约 209 KB</div>
+<a class="secondary" href="#guide">查看迁移步骤 ↓</a>
+<p class="sub">下载后打开 <b>Tangji-2.0.0.apk</b>，核对名称为「糖记」。装过验证版时选择「更新」或「覆盖安装」。</p>
 </section>
-<aside><h2>装好后，试这三步</h2>
+<section class="card help"><h2>遇到问题</h2>
+<details><summary>手机无法安装或出现警告</summary><p>请停止安装，保留验证版，不要关闭安全防护。若手机提示需用卓易通，能否安装请以手机实际支持为准。请把错误提示告诉家人，暂时继续用原网页版。</p></details>
+<details><summary>找不到原来的记录</summary><p>请从平时记血糖的桌面图标或同一浏览器打开，微信内可能看不到原记录。若显示空白，请先停下，保留原文件和浏览器数据。</p></details>
+<details><summary>找不到备份或忘记密码</summary><p>在「文件管理」查看最近文件或下载目录，找最新的糖记 .json 文件。原记录还在时，可回原网页重新设置密码并导出。打不开旧文件时，请勿删除原记录。</p></details>
+<details><summary>旧网页没有加密备份</summary><p>如果确实没有加密功能，可在原网页「设置」点「备份全部记录」，仅在本机选择这份明文 JSON 导入。文件含私人信息，请勿发送。导入后请再建一份加密备份。</p></details>
+<details><summary>安装包校验信息</summary><p>应用标识<code>io.github.mqi20040403.tangji</code></p><p>文件 SHA-256<code>15d9ca8d343dfe14328804eff38531192a3e1876ffb6f60fd3a837dd5f40c635</code></p><p>签名证书 SHA-256<code>ff12d3cb2baf10634495edea37393b7b5f93d56903bc076584bf6301d2634cf6</code></p></details>
+</section></div>
+<section class="card" id="guide"><h2>迁移网页版记录</h2><p class="info">请在原来记血糖的那部手机上操作。</p>
 <ol>
-<li><div><b>写入示例</b><p>打开「糖记验证版」，点「写入示例 5.8」。退出后再打开，检查早餐前的 5.8 是否还在。</p></div></li>
-<li><div><b>试试离线和折叠屏</b><p>等微信通话结束后，暂时关闭 Wi-Fi 和移动数据，再打开验证版。展开、合上手机，看看「记录」和「历史」里的数字和按钮是否完整。随后恢复网络。</p></div></li>
-<li><div><b>试试备份</b><p>点「备份」→「导出加密文件」，选本机下载目录，设置一个至少 10 个字符的测试密码。显示核验通过后，点「打开或导入文件」，选回刚才的文件，输入密码并点「解密并预览」。看到 5.8 后，点「仅查看后退出」。</p></div></li>
-</ol>
-<div class="check"><strong>最后</strong>，点底部「检查」，把「本机结果」截图发给家人。说一下离线能否打开、折叠时有没有遮挡。不要发送密码或真实记录。</div>
-<details><summary>选做 · 测试自动备份</summary><p>点「备份」→「开启自动备份」，只选择新建的本机专用空文件夹，按提示设置测试密码。重开应用，把示例改成 5.9，查看文件夹里是否新增了一份文件。</p><p>如果不能选择文件夹，或提示未完成，记下提示即可。完成后可停用自动备份。测试文件不会自动删除。</p></details>
-<details><summary>如果装不上</summary><p>可以继续使用<a href="../">原来的糖记网页版</a>。在「设置」中搜索「关于手机」，只把 HarmonyOS 版本号和错误提示告诉家人，无需提供设备序列号。</p></details>
-</aside></div>
-<footer>仅供兼容性测试。测试记录保存在本机的独立测试库里，不会自动同步到网页版。请保留原浏览器及其网站数据。</footer>
+<li><div><h3>核对原记录</h3><p>从原来的糖记图标打开网页版。看一下最新的数值，再到<b>设置 → 备份与换机</b>记下记录总数。</p></div></li>
+<li><div><h3>在原网页导出备份</h3><p>点<b>设置加密备份 → 只下载这一份</b>。输入两次相同的密码，至少 10 个字符。记好密码，点<b>开始备份</b>。</p><p>点<b>选择刚下载的文件</b>，选回刚才的 .json 文件。看到<b>文件核验通过</b>后再继续。</p>
+<details><summary>已经开启自动备份？</summary><p>有「单独下载一份加密备份」时可选它。否则点「立即备份」，再点「打开、核验或恢复备份」，选最新文件，输入原密码，核对记录和设置是否一致。</p></details></div></li>
+<li><div><h3>安装并打开糖记 2.0</h3><p>点本页的<a href="Tangji-2.0.0.apk" download="Tangji-2.0.0.apk">下载安装包</a>。根据提示更新或安装。打开新应用，点<b>从糖记网页版迁移 → 选择网页版备份</b>。也可从「设置」进入。</p></div></li>
+<li><div><h3>选回同一个文件</h3><p>在文件管理中找到刚才核验过的 .json。输入备份密码，点<b>解密并预览</b>。不要选 Tangji_Test 测试文件、Excel 或 PDF。</p></div></li>
+<li><div><h3>核对后再确认</h3><p>核对记录总数、起止日期和最新一次血糖。相符后点<b>核对导入结果 → 确认导入</b>。看到「迁移完成」后，点<b>核对历史记录</b>。</p><p>若数量不对或有不认识的差异，先取消，保留两边的记录。</p></div></li>
+<li><div><h3>开启自动备份</h3><p>在新应用打开<b>设置 → 备份与换机 → 开启自动备份</b>。在手机内部存储新建「糖记备份」空文件夹并授权，设置密码，点<b>开启并核验</b>。</p><p>再用「打开、核验或恢复备份」选最新文件，核对后关闭即可，无需再次导入。</p></div></li>
+</ol><div class="ok"><b>最后检查一次</b><br>退出重开，核对最早、最近的记录和个人目标。确认无误后只在新应用中记录。请保留原网页版数据和首份备份，另在其他设备存一份加密副本。</div>
+</section></div>
+<footer>两端不会自动同步。请勿公开发送记录或密码。家人可在电脑上<a href="../viewer/">只读查看加密备份</a>。</footer>
 </main></body></html>
