@@ -46,7 +46,7 @@ const val=v=>v==null?'—':Number(v.toFixed(2))===Number(v.toFixed(1))?v.toFixed
 const avg=rows=>rows.length?rows.reduce((sum,r)=>sum+r.value,0)/rows.length:null;
 const goalStatus=(v,g)=>!g?'':v<g[0]?'below':v>g[1]?'above':'within';
 const statusLabel={below:'低于目标',above:'高于目标',within:'目标内'};
-const KEY='tangji.local.v1', blank=()=>({version:1,records:[],targets:{},large:false});
+const KEY='tangji.local.v1', blank=()=>({version:1,records:[],exams:[],targets:{},large:false});
 const isGlucose=n=>typeof n==='number'&&isFinite(n)&&n>0&&n<100&&Number(n.toFixed(2))===n;
 function clean(obj) {
  if(obj?.version!==1||!Array.isArray(obj.records)||!obj.targets||typeof obj.targets!=='object'||Array.isArray(obj.targets)) throw Error('文件格式不符，请选择糖记导出的 JSON 备份。');
@@ -61,7 +61,7 @@ function clean(obj) {
   for(let f in notes){if(typeof (r[f]??'')!=='string'||(r[f]||'').length>500)throw Error('附注格式有误。');row[f]=r[f]||''}
   seen.add(key(r));db.records.push(row);
  }
- db.records.sort(order);db.large=obj.large===true;db.xlarge=db.large&&obj.xlarge===true;return db;
+ db.exams=cleanExams(obj.exams===undefined?[]:obj.exams);db.records.sort(order);db.large=obj.large===true;db.xlarge=db.large&&obj.xlarge===true;return db;
 }
 let page='home',day=today(),month=day.slice(0,7),range=7,filter='all',post=2,selectedPoint='',timer,refresh=today();
 let start,end,whichModal='',lastEntry=null,backup,installEvent,downloadURLs=[],reportBusy=false;
@@ -80,16 +80,16 @@ function closeSheet(){
  for(let url of downloadURLs.splice(0))setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 dialog.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
-dialog.addEventListener('click',e=>{if(e.target===dialog&&!['record','targets','delete'].includes(whichModal)){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeSheet()}});
+dialog.addEventListener('click',e=>{if(e.target===dialog&&!['exam','record','targets','delete'].includes(whichModal)){const b=dialog.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeSheet()}});
 const nav=[['home','home','今日'],['history','calendar','历史'],['analysis','chart','趋势'],['settings','settings','设置']];
 function header(){
- $('#top').innerHTML=`<div class="shell topinner">${btn('nav:home','<img src="../icon.svg" width="40" height="40" alt="">糖记','brand','aria-label="糖记首页"')}<nav aria-label="首页导航">${nav.map(([p,i,l])=>btn('nav:'+p,icon(i,22)+l,p===page?'active':'',p===page?'aria-current="page"':'')).join('')}</nav>${btn('report',icon('export',20)+'导出报告','reportbtn')}</div>`;
- $('#notice').innerHTML=storageError?`<div class="shell error">${storageError}${btn("retry","重试","soft")}</div>`:viewer&&started?`<div class="shell readBanner">只读查看 · ${db.records.length} 条${btn("exit","关闭文件","link")}</div>`:'';
+ $('#top').innerHTML=`<div class="shell topinner">${btn('nav:home','<img src="../icon.svg" width="40" height="40" alt="">糖记','brand','aria-label="糖记首页"')}<nav aria-label="首页导航">${nav.map(([p,i,l])=>btn('nav:'+p,icon(i,22)+l,(p===page||p==='history'&&page==='exams')?'active':'',(p===page||p==='history'&&page==='exams')?'aria-current="page"':'')).join('')}</nav>${btn('report',icon('export',20)+(page==='exams'?'体检长图':'导出报告'),'reportbtn')}</div>`;
+ $('#notice').innerHTML=storageError?`<div class="shell error">${storageError}${btn("retry","重试","soft")}</div>`:viewer&&started?`<div class="shell readBanner">只读查看 · ${db.records.length} 条自测 · ${db.exams.length} 年体检${btn("exit","关闭文件","link")}</div>`:'';
 }
 function render(){
  document.documentElement.classList.toggle('large',db.large);document.documentElement.classList.toggle('xlarge',!!db.xlarge);
  header();
- if(viewer&&!started)return readerHome(); root.innerHTML='<div class="shell">'+({home,history:historyPage,analysis,settings})[page]()+'</div>';
+ if(viewer&&!started)return readerHome(); root.innerHTML='<div class="shell">'+({home,history:historyPage,analysis,settings,exams:examPage})[page]()+'</div>';if(page==='exams')for(const chart of root.querySelectorAll('.labScroll'))chart.scrollLeft=chart.scrollWidth;
 }
 const byDay=d=>db.records.filter(r=>r.date===d);
 const recordsBetween=(a,b)=>db.records.filter(r=>r.date>=a&&r.date<=b);
@@ -135,11 +135,106 @@ function miniTrend(to){
  return `<p class="chartmeta">每日均值 · mmol/L</p>${plot(rows,to,7,true)}`;
 }
 const dayLabels=to=>'<div class="daylabels">'+Array.from({length:7},(_,i)=>'<span>'+short(shift(to,i-6))+'</span>').join('')+'</div>';
+
+function cleanExams(list){
+ if(!Array.isArray(list)||list.length>8100)throw Error('体检列表格式有误。');
+ const years=new Set();
+ return list.map(e=>{
+  const year=e?.year,date=e?.date??'',note=e?.note??'';
+  if(typeof year!=='string'||!/^\d{4}$/.test(year)||year<'1900'||years.has(year))throw Error('请检查体检年份，每年只保存一份体检。');
+  if(typeof date!=='string'||date&&(!isDate(date)||!date.startsWith(year+'-')))throw Error('体检日期与年份不符。');
+  if(typeof note!=='string'||note.length>500)throw Error('体检备注最多可写 500 字。');
+  const r={year,date,note};
+  for(const k of ['fasting','a1c'])if(e[k]!=null){
+   if(!isGlucose(e[k]))throw Error('体检数值需大于 0、小于 100，最多两位小数。');
+   r[k]=e[k];
+  }
+  if(r.fasting==null&&r.a1c==null)throw Error('请至少填写一项体检数值。');
+  years.add(year);return r;
+ }).sort((a,b)=>a.year.localeCompare(b.year));
+}
+function examAhead(r){return r.year>today().slice(0,4)||r.date>today()}
+function examInfo(r){
+ return (r.date||r.year+' 年')+' · 空腹 '+val(r.fasting)+' mmol/L · 糖化 '+val(r.a1c)+'%'+(r.note?'<small>'+escapeHTML(r.note)+'</small>':'');
+}
+function examEntry(){
+ const n=db.exams.length;
+ return btn('toExams',`<span class="examMark">${icon('chart',25)}</span><span><b>历年体检</b><small>空腹血糖与糖化血红蛋白</small></span><span>${n?n+' 年':''}${icon('right',18)}</span>`,'examEntry');
+}
+function examPlot(k,label,unit,col){
+ const rows=db.exams,points=rows.filter(e=>e[k]!=null);
+ const newest=points.at(-1);
+ if(!newest)return `<section class="panel labPlot"><h2>${label}</h2><p class="hint">暂无此项结果</p></section>`;
+ const years=rows.map(r=>Number(r.year)),minY=years[0],maxY=years.at(-1);
+ const vals=points.map(r=>r[k]),lo=Math.min(...vals),hi=Math.max(...vals),span=Math.max(hi-lo,1),mid=(hi+lo)/2;
+ const w=Math.max(292,(maxY-minY)*48+52),x=y=>maxY===minY?w/2:27+(y-minY)*(w-54)/(maxY-minY),y=v=>75-(v-mid)*76/span;
+ let paths='',dots='';
+ rows.forEach((r,i)=>{
+  const px=x(Number(r.year)),v=r[k],p=rows[i-1];
+  dots+=`<text x="${px}" y="149" fill="#565b69" font-size="15">${r.year}</text>`;
+  if(v==null){dots+=`<text x="${px}" y="78" fill="#727381">—</text>`;return}
+  const py=y(v);
+  if(p&&p[k]!=null&&+p.year===+r.year-1)paths+=`<path d="M${x(+p.year)} ${y(p[k])}L${px} ${py}" stroke="${col}" stroke-width="3" fill="none"/>`;
+  dots+=`<circle cx="${px}" cy="${py}" r="5" fill="${col}" stroke="white" stroke-width="1.6"/><text x="${px}" y="${py-13}" fill="#242734" paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" font-size="17" font-weight="600">${val(v)}</text>`;
+ });
+ return `<section class="panel labPlot"><h2>${label}</h2><p><strong style="color:${col}">${val(newest[k])}</strong> ${unit}　${newest.year} 年</p><div class="labScroll" tabindex="0"><svg width="${maxY-minY<=5?'100%':w}" viewBox="0 0 ${w} 158" text-anchor="middle" role="img" aria-label="${label}历年趋势，详见下方逐年记录">${[36,75,114].map(t=>`<path d="M0 ${t}H${w}" stroke="#e9e9ed" stroke-dasharray="4 4"/>`).join('')}${paths}${dots}</svg></div></section>`;
+}
+function examPage(){
+ const rows=db.exams, n=rows.length;
+ const head=`<div class="examBar">${btn('nav:history',icon('left',17)+'返回历史','link')}${!viewer?btn('examEdit',icon('plus',20)+'新增体检','primary'):''}</div><div class="pagetitle"><h1>历年体检</h1>${n?'<span>共 '+n+' 年</span>':''}</div><p class="examIntro">每年一份，不计入日常自测统计。</p>`;
+ if(!n)return head+`<section class="panel examEmpty">${icon('chart',44)}<h2>还没有体检记录</h2><p>有年份就可以记录，空腹血糖和糖化血红蛋白可只填一项。</p>${viewer?'':btn('examEdit','手动录入','primary full')+btn('import','导入体检备份','soft full')}</section>`;
+ return head+`<div class="labGrid">${examPlot('fasting','空腹血糖','mmol/L','#007c75')}${examPlot('a1c','糖化血红蛋白','%','#be354f')}</div><div class="examBar"><h2>逐年记录</h2>${btn('examImage',icon('export',19)+'导出长图','link')}</div>
+ <section class="panel labList"><div class="labRow labLabels"><span>年份</span><span>空腹<small>mmol/L</small></span><span>糖化<small>HbA1c %</small></span>${viewer?'':'<span></span>'}</div>
+ ${rows.slice().reverse().map(e=>`<div class="labItem"><div class="labRow"><span>${e.year}${e.date?'<small>'+md(e.date)+'</small>':''}</span><b>${val(e.fasting)}</b><b>${val(e.a1c)}</b>${viewer?'':btn('examEdit:'+e.year,'编辑','link','aria-label="编辑 '+e.year+' 年体检"')}</div>${e.note?'<p>'+escapeHTML(e.note)+'</p>':''}</div>`).join('')}</section>
+ <p class="hint">${+rows.at(-1).year-rows[0].year>5?'横向滑动可查看更多年份。':''}缺项用「—」表示。导出的长图只含年份、日期和数值。</p>${viewer?'':btn('import','导入体检备份','soft full')}`;
+}
+function editExam(year){
+ if(viewer)return;
+ const e=db.exams.find(r=>r.year===year)||{};
+ show('exam',(year?'编辑体检':'新增体检'),`<form id="examForm" data-before="${year||''}" novalidate>
+ <label>体检年份<input inputmode="numeric" maxlength="4" name="year" placeholder="四位年份" value="${e.year||(!db.exams.some(r=>r.year===today().slice(0,4))?today().slice(0,4):'')}"></label>
+ <p class="hint">按体检单填写，以下两项至少填一项。</p>
+ <label>空腹血糖（mmol/L）<input name="fasting" inputmode="decimal" maxlength="12" value="${e.fasting??''}" placeholder="未测可留空"></label>
+ <label>糖化血红蛋白（%）<input name="a1c" inputmode="decimal" maxlength="12" value="${e.a1c??''}" placeholder="未测可留空"></label>
+ <label>体检日期（选填）<input type="date" name="examDate" max="${today()}" value="${e.date||''}"></label>
+ <label>备注（选填）<textarea maxlength="500" rows="2" name="examNote">${escapeHTML(e.note)}</textarea></label>
+ <button class="primary full" type="submit">保存体检</button>${year?btn('examRemove:'+year,'删除这年体检','link full'):''}</form>`);
+}
+function saveExam(f){
+ if(viewer)return;
+ const values=new FormData(f), before=f.dataset.before;
+ const r={year:values.get('year').trim(),date:values.get('examDate'),note:values.get('examNote').trim()};
+ if(!/^\d{4}$/.test(r.year)||r.year<'1900'||examAhead(r))return fail('请填写 1900 年至今年的年份，日期不能晚于今天。');
+ if(r.year!==before&&db.exams.some(e=>e.year===r.year))return fail('该年份已有体检，请回到逐年记录中点「编辑」。');
+ for(const k of ['fasting','a1c'])if(values.get(k).trim())r[k]=numberInput(values.get(k));
+ if(save({...db,exams:db.exams.filter(e=>e.year!==before).concat(r)})){closeSheet();go('exams');toast(r.year+' 年体检已保存')}
+}
+async function examImage(){
+ if(!db.exams.length||reportBusy)return;
+ reportBusy=true;
+ try{
+  const rows=db.exams,images=[];
+  for(let j=0;j<rows.length;j+=18){
+   const list=rows.slice(j,j+18),c=document.createElement('canvas');c.width=1080;c.height=395+list.length*100;
+   const ctx=c.getContext('2d');ctx.fillStyle='#f6f6f9';ctx.fillRect(0,0,c.width,c.height);
+   const line=(s,x,y,size,color='#242734',bold=false)=>{ctx.font=(bold?'bold ':'')+size+'px sans-serif';ctx.fillStyle=color;ctx.fillText(s,x,y)};
+   line('糖记  /  历年体检',56,92,54,'#c32743',true);
+   line('体检报告摘录    ·    共 '+rows.length+' 年',58,162,34,'#555965');
+   ctx.fillStyle='#fff';ctx.fillRect(36,204,1008,93+100*list.length);
+   line('体检时间',62,265,33);line('空腹血糖 (mmol/L)',375,265,32,'#007c75');line('糖化血红蛋白 (%)',742,265,32,'#be354f');
+   list.forEach((r,i)=>{const t=364+100*i;ctx.fillStyle='#ededf2';ctx.fillRect(60,t-68,960,2);line(r.date||r.year+' 年',62,t,39);line(val(r.fasting),450,t,47,'#007c75',true);line(val(r.a1c),830,t,47,'#be354f',true)});
+   line('—  表示未填      ·      数值请以原始体检单为准',58,c.height-36,30,'#555965');
+   images.push(await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error()),'image/png')));
+  }
+  await deliver(images,'png',rows,true);
+ }catch(e){toast('未能生成体检长图，请检查手机空间并重试。')}finally{reportBusy=false}
+}
+
 function historyPage(){
  const first=month+'-01',d=dateOf(first),offset=(d.getDay()+6)%7,num=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
  const monthRows=db.records.filter(r=>r.date.startsWith(month)&&(historySlot==="all"||r.slot===historySlot)),dates=new Set(monthRows.map(r=>r.date));
  const list=byDay(day).filter(r=>historySlot==='all'||r.slot===historySlot);
- return `<div class="pagetitle"><h1>历史记录</h1>${btn('current','回到今天','link')}</div><div class="historyFilter"><span class="selectwrap"><select id="historySlot" aria-label="按时段查询历史记录">${options(historySlot,true)}</select>${icon('down',16)}</span>${historySlot!=='all'?'<span>最近记录在前</span>':''}</div>${historySlot!=='all'?historyRows():''}<div class="split">
+ return `<div class="pagetitle"><h1>历史记录</h1>${btn('current','回到今天','link')}</div>${examEntry()}<div class="historyFilter"><span class="selectwrap"><select id="historySlot" aria-label="按时段查询历史记录">${options(historySlot,true)}</select>${icon('down',16)}</span>${historySlot!=='all'?'<span>最近记录在前</span>':''}</div>${historySlot!=='all'?historyRows():''}<div class="split">
  <section class="panel calendarbox"><div class="spread">${btn('month:-1',icon('left'),'round','aria-label="上个月" '+(month==='1900-01'?'disabled':''))}
  ${btn('pickday',month.slice(0,4)+'年'+Number(month.slice(5))+'月'+icon('down',18),'monthtitle')}
  ${btn('month:1',icon('right'),'round','aria-label="下个月" '+(month>=today().slice(0,7)?'disabled':''))}</div>
@@ -242,10 +337,11 @@ function settings(){
  ${settingRow('font','text','大字模式',db.xlarge?'特大字':db.large?'大字':'标准字')}</section>
  ${viewer?settingRow('exit','undo','关闭文件','清除本次只读内容'):''}</div>
  <div><h3>我的数据</h3><section class="panel">
+ ${settingRow('toExams','chart','历年体检','空腹血糖与糖化血红蛋白')}
  ${settingRow('report','export','导出就医报告','Excel、PDF 或微信长图')}
  ${viewer?'':settingRow('vault','shield','备份与换机','<span id="backupLabel">'+statusText(c)+'</span>')+settingRow('webIn','phone','从糖记网页版迁移','导入全部历史记录和设置')+settingRow('import','undo','恢复备份','查看或合并加密及旧版 JSON')+settingRow('check','check','本机检查','查看记录数与备份状态')}
  </section><p class="hint">${viewer?'本次内容仅在此页查看，不会写入浏览器记录。':'记录只在本机。换手机、清除应用数据或卸载前，请在另一台设备保存并核验加密备份。'}</p></div></div>
- <section class="panel about"><h2>${icon('info')}关于糖记 <small>2.0.0</small></h2><p>用于记录和回顾个人自测血糖，单位 mmol/L。统计仅反映已录入的读数，请与医生确认个人目标和治疗方案。</p></section>`;
+ <section class="panel about"><h2>${icon('info')}关于糖记 <small>2.1.0</small></h2><p>用于记录和回顾个人自测血糖和历年体检。血糖单位 mmol/L，糖化血红蛋白单位 %。统计仅反映已录入的读数，请与医生确认个人目标和治疗方案。</p></section>`;
 }
 function fontPanel(){
  show('font','选择字号',['标准字','大字','特大字'].map((s,i)=>btn('size:'+i,s+(i===(db.xlarge?2:db.large?1:0)?'　✓':''),'soft full','style="font-size:'+(18+2*i)+'px"')).join(''));
@@ -256,7 +352,7 @@ function showRecord(slot){
  show('detail',day,'<div class="conflict">'+describe(r)+'</div>');
 }
 function checkup(){
- const s=statusInfo();show('check','本机检查',`<div class="vaultstatus"><strong>糖记 2.0.0</strong><p>本机共 ${db.records.length} 条记录</p><p>个人目标 ${Object.keys(db.targets).length} 项</p><p>自动备份　${statusText(s)}</p><p>上次手动核验　${escapeHTML(s.manual||'暂无')}</p></div><p>请在「历史」检查最早和最近的记录，并用「恢复备份」预览一次最近的文件。仅预览不会重复导入。</p>${btn('import','打开备份文件','soft full')}`);
+ const s=statusInfo();show('check','本机检查',`<div class="vaultstatus"><strong>糖记 2.1.0</strong><p>本机共 ${db.records.length} 条自测 · ${db.exams.length} 年体检</p><p>个人目标 ${Object.keys(db.targets).length} 项</p><p>自动备份　${statusText(s)}</p><p>上次手动核验　${escapeHTML(s.manual||'暂无')}</p></div><p>请在「历史」检查最早和最近的记录，并用「恢复备份」预览一次最近的文件。仅预览不会重复导入。</p>${btn('import','打开备份文件','soft full')}`);
 }
 
 'use strict';
@@ -295,21 +391,28 @@ function describe(r){
 function incoming(raw){
  if(raw.testData||raw.source==='tangji-android-pilot')throw Error('这是验证版的测试文件，请选择正式记录。');
  const data=clean(raw), rows=data.records,first=rows[0],last=rows.at(-1);
- if(!rows.length&&!Object.keys(data.targets).length)throw Error('这份备份没有记录或目标，请回到原浏览器核对。');
- const summary=`<div class="vaultstatus"><strong>共 ${rows.length} 条记录</strong>
- <p>${first?first.date+' 至 '+last.date:'仅含个人设置'}</p>
+ if(!rows.length&&!data.exams.length&&!Object.keys(data.targets).length)throw Error('这份备份没有记录或目标，请回到原浏览器核对。');
+ const summary=`<div class="vaultstatus"><strong>${data.exams.length?'自测 '+rows.length+' 条 · 体检 '+data.exams.length+' 年':'共 '+rows.length+' 条记录'}</strong>
+ <p>${first?first.date+' 至 '+last.date:data.exams.length?'体检结果单独保存，不计入自测。':'仅含个人设置'}</p>
  <p>含备注 ${rows.filter(r=>Object.keys(notes).some(f=>r[f])).length} 条 · 目标 ${Object.keys(data.targets).length} 项 · ${data.xlarge?'特大字':data.large?'大字':'标准字'}</p>
- ${last?'<p>最近一条　'+last.date+' '+escapeHTML(names[last.slot])+' '+last.time+'　'+val(last.value)+' mmol/L</p>':''}</div>`;
+ ${last?'<p>最近一条　'+last.date+' '+escapeHTML(names[last.slot])+' '+last.time+'　'+val(last.value)+' mmol/L</p>':''}${data.exams.map(e=>'<p class="labPreview">'+examInfo(e)+'</p>').join('')}</div>`;
  if(viewer){session={data};show('verify','请核对记录',summary+btn('readOnly','只读打开记录','primary full')+'<p class="hint">退出或刷新即关闭，不写入网页版的本机记录。</p>');return}
  const mine=new Map(db.records.map(r=>[key(r),r])),diff=[],extra=[];
  for(const r of rows){const m=mine.get(key(r));if(!m)extra.push(r);else if(JSON.stringify(m)!==JSON.stringify(r))diff.push([m,r])}
- session={data,extra,diff};
- const ahead=last&&last.date>today();
+ const oldYears=new Map(db.exams.map(e=>[e.year,e])),addedLabs=[],labDiff=[];
+ for(const r of data.exams){
+  const m=oldYears.get(r.year);
+  if(!m)addedLabs.push(r);else if(JSON.stringify(m)!==JSON.stringify(r))labDiff.push([m,r]);
+ }
+ session={data,extra,diff,addedLabs,labDiff};
+ const ahead=last&&last.date>today()||data.exams.some(examAhead);
  const goals=Object.keys(data.targets).filter(k=>!db.targets[k]).length;
  const conflicts=diff.map(([a,b],i)=>`<div class="conflict"><b>${a.date} · ${names[a.slot]}</b><div>手机　${describe(a)}</div><div>文件　${describe(b)}</div><label class="checkline"><input type="checkbox" data-take="${i}">改用这条文件记录</label></div>`).join('');
  const same=rows.length-extra.length-diff.length;
- const allow=!ahead&&(extra.length||goals||diff.length||!revision);
- show('preview','核对历史记录',summary+`<p>新增 ${extra.length} 条，相同 ${same} 条，差异 ${diff.length} 条。新增目标 ${goals} 项。</p>
+ const allow=!ahead&&(extra.length||goals||diff.length||addedLabs.length||labDiff.length||!revision);
+ show('preview','核对历史记录',summary+`<p>自测新增 ${extra.length} 条，相同 ${same} 条，差异 ${diff.length} 条。新增目标 ${goals} 项。</p>
+ ${data.exams.length?'<p>体检新增 '+addedLabs.length+' 年，相同 '+(data.exams.length-addedLabs.length-labDiff.length)+' 年，差异 '+labDiff.length+' 年。</p>':''}
+ ${labDiff.map(([m,r],i)=>'<div class="conflict"><b>'+r.year+' 年体检 · 默认保留手机记录</b><div>手机　'+examInfo(m)+'</div><div>文件　'+examInfo(r)+'</div><label class="checkline"><input type="checkbox" data-exam-take="'+i+'">改用文件中的该年体检</label></div>').join('')}
  ${diff.length?'<p class="caution">默认保留手机记录。逐条勾选需要替换的内容，建议先导出本机备份。</p>'+conflicts:''}
  ${rows.some(r=>r.food==='模拟记录')?'<p class="caution">发现备注为“模拟记录”的条目，请先确认原文件中没有误录的示例。</p>':''}
  ${ahead?'<p class="caution">含未来日期，仅可查看，请先核对手机日期。</p>':''}
@@ -324,19 +427,21 @@ function peek(offset){
 }
 function review(){
  if(!session)return;
- const {data,extra,diff}=session;
+ const {data,extra,diff,addedLabs,labDiff}=session;
+ const switched=new Map(Array.from(dialog.querySelectorAll('[data-exam-take]:checked'),el=>{const r=labDiff[+el.dataset.examTake][1];return [r.year,r]}));
+ const exams=db.exams.map(r=>switched.get(r.year)||r).concat(addedLabs);
  const replace=new Map(Array.from(dialog.querySelectorAll('[data-take]:checked'),el=>{const r=diff[+el.dataset.take][1];return [key(r),r]}));
  const rows=db.records.map(r=>replace.get(key(r))||r).concat(extra);
- const useOld=revision>0;
- session.result={...data,targets:{...data.targets,...db.targets},records:rows,large:useOld?db.large:data.large,xlarge:useOld?db.xlarge:data.xlarge};
- show('confirm','确认导入',`<div class="vaultstatus"><strong>导入后共 ${rows.length} 条</strong><p>新增 ${extra.length} 条 · 替换 ${replace.size} 条 · 保留本机 ${db.records.length-replace.size} 条</p></div>
+ const useOld=revision>0&&(db.records.length>0||Object.keys(db.targets).length>0||db.large||!data.records.length);
+ session.result={...data,exams,targets:{...data.targets,...db.targets},records:rows,large:useOld?db.large:data.large,xlarge:useOld?db.xlarge:data.xlarge};
+ show('confirm','确认导入',`<div class="vaultstatus"><strong>导入后共 ${rows.length} 条自测</strong><p>新增 ${extra.length} 条 · 替换 ${replace.size} 条 · 保留本机 ${db.records.length-replace.size} 条</p>${exams.length?'<p>体检共 '+exams.length+' 年 · 新增 '+addedLabs.length+' 年 · 替换 '+switched.size+' 年</p>':''}</div>
  <p>请确认文件属于本人，记录总数与预期相符。保存前会逐条核验。</p>${btn('commit','确认导入','primary full')}${btn('close','取消','link full')}`);
 }
 function commit(){
  if(!session||!session.result||!save(session.result,true))return;
- const n=db.records.length;session=null;go('home');
- show('success','迁移完成',`<div class="vaultstatus"><strong>已写入并核对 ${n} 条记录</strong><p>已核对时间、血糖值、时段、四类备注和个人设置。</p></div><p>请到「历史」核对首尾记录，暂时保留原网页和备份。从现在起只在这个应用记血糖。</p>`+
- (statusInfo().auto?btn('vault','查看备份状态','primary full'):btn('tree','开启自动备份','primary full'))+btn('goHistory','核对历史记录','soft full'));
+ const n=db.records.length,hasLabs=session.data.exams.length>0;session=null;go('home');
+ show('success','迁移完成',`<div class="vaultstatus"><strong>${hasLabs?'已核对 '+db.exams.length+' 年体检 · '+n+' 条自测':'已写入并核对 '+n+' 条记录'}</strong><p>体检记录与日常血糖分开保存。</p></div><p>请到「历史」核对记录，并保留原始备份。</p>`+
+ (statusInfo().auto?btn('vault','查看备份状态','primary full'):btn('tree','开启自动备份','primary full'))+(hasLabs?btn('afterExams','查看历年体检','soft full'):btn('goHistory','核对历史记录','soft full')));
 }
 
 function plot(rows,to,n,mini=false){
@@ -432,20 +537,14 @@ function reportInfo(){
  $('#reportinfo').textContent=!valid?'请核对日期，结束日期不能晚于今天。':rows.length?'全部时段 · '+new Set(rows.map(r=>r.date)).size+' 天有记录，共 '+rows.length+' 次测量':'此期间没有记录，请调整日期。';
  for(let b of document.querySelectorAll('#formats button'))b.disabled=!rows.length;
 }
-async function exportReport(type){
- if(reportBusy)return;
- const includeNotes=$('#withNotes').checked,rows=recordsBetween(start,end).map(r=>includeNotes?{...r}:{...r,food:'',med:'',sport:'',symptom:''});
- reportBusy=true;
- try{
-  $('#reportinfo').textContent='正在本机生成报告…';
-  for(let b of dialog.querySelectorAll('button,input'))b.disabled=true;
-  await new Promise(r=>setTimeout(r,60));
-  const result=await window.makeReport(type,{start,end,records:rows,slots,targets:db.targets,demo:false});
+async function deliver(result,type,rows,annual=false){
+ const prefix=annual?'糖记体检_'+rows[0].year+'_'+rows.at(-1).year:'糖记_'+start+'_'+end;
+ const caption=annual?'历年体检 · '+rows.length+' 年':start+' 至 '+end+' · '+rows.length+' 次测量';
   const blobs=Array.isArray(result)?result:[result];
   if(mobile){
    nativeUI.resetReports();let list='';
    for(let i=0;i<blobs.length;i++){
-    const name='糖记_'+start+'_'+end+(blobs.length>1?'_'+pad(i+1):'')+'.'+type;
+    const name=prefix+(blobs.length>1?'_'+pad(i+1):'')+'.'+type;
     if(!nativeUI.beginReport(name))throw Error('无法创建文件，请检查手机空间');
     const blob=blobs[i];
     for(let k=0;k<blob.size;k+=98304){
@@ -457,19 +556,30 @@ async function exportReport(type){
     list+=btn('savePart:'+i,icon('download')+(blobs.length>1?'保存第 '+(i+1)+' 张':'保存到手机'),'soft full');
     if(type==='png'){const url=URL.createObjectURL(blob);downloadURLs.push(url);list+='<img class="reportpreview" alt="报告预览" src="'+url+'">'}
    }
-   show('done','报告已生成','<p>'+start+' 至 '+end+' · '+rows.length+' 次测量'+(blobs.length>1?' · '+blobs.length+' 张图片':'')+'</p><p class="hint">报告含个人健康信息，仅发送给信任的人。分享面板没有微信时，请先保存，再从微信发送。</p>'+btn('sendReport',icon('export')+'分享报告','primary full')+btn('again','选择其他格式','link full')+'<p class="vaultstatus" role="status" id="saveResult" hidden></p>'+list);
+   show('done','报告已生成','<p>'+caption+(blobs.length>1?' · '+blobs.length+' 张图片':'')+'</p><p class="hint">报告含个人健康信息，仅发送给信任的人。分享面板没有微信时，请先保存，再从微信发送。</p>'+btn('sendReport',icon('export')+'分享报告','primary full')+(annual?'':btn('again','选择其他格式','link full'))+'<p class="vaultstatus" role="status" id="saveResult" hidden></p>'+list);
    return;
   }
   let links='';
   reportFiles=blobs.map((b,i)=>{
-    const name='糖记_'+start+'_'+end+(blobs.length>1?'_'+pad(i+1):'')+'.'+type,url=URL.createObjectURL(b);downloadURLs.push(url);
+    const name=prefix+(blobs.length>1?'_'+pad(i+1):'')+'.'+type,url=URL.createObjectURL(b);downloadURLs.push(url);
     links+=`<a href="${url}" download="${name}" class="soft full">${icon('download',19)}${blobs.length>1?'保存第 '+(i+1)+' 张':type==='png'?'保存图片':'重新下载'}</a>${type==='png'?'<img class="reportpreview" src="'+url+'" alt="血糖报告预览，可长按保存">':''}`;
     try{return new File([b],name,{type:b.type})}catch{return {name}}
   });
   let share=false;try{share=!!navigator.canShare?.({files:reportFiles})}catch{}
-  show('done','报告已生成',`<p class="intro">${start} 至 ${end} · ${rows.length} 次测量</p><p>${type==='png'?blobs.length>1?'长图已分为 '+blobs.length+' 张，请逐张保存或一起分享。':'已发起下载。也可以长按下方图片保存后发送给医生。':'已发起下载，请查看浏览器的下载列表。'}</p>
-  ${share?btn('share',icon('export',20)+'分享报告','primary full'):''}${btn('again','选择其他格式','link full')}${links}`);
+  show('done','报告已生成',`<p class="intro">${caption}</p><p>${type==='png'?blobs.length>1?'长图已分为 '+blobs.length+' 张，请逐张保存或一起分享。':'已发起下载。也可以长按下方图片保存后发送给医生。':'已发起下载，请查看浏览器的下载列表。'}</p>
+  ${share?btn('share',icon('export',20)+'分享报告','primary full'):''}${(annual?'':btn('again','选择其他格式','link full'))}${links}`);
   if(blobs.length===1)download(downloadURLs.at(-1),reportFiles[0].name);
+}
+async function exportReport(type){
+ if(reportBusy)return;
+ const includeNotes=$('#withNotes').checked,rows=recordsBetween(start,end).map(r=>includeNotes?{...r}:{...r,food:'',med:'',sport:'',symptom:''});
+ reportBusy=true;
+ try{
+  $('#reportinfo').textContent='正在本机生成报告…';
+  for(let b of dialog.querySelectorAll('button,input'))b.disabled=true;
+  await new Promise(r=>setTimeout(r,60));
+  const result=await window.makeReport(type,{start,end,records:rows,slots,targets:db.targets,demo:false});
+  await deliver(result,type,rows);
  }catch(e){
    reportForm();fail('报告生成失败，请缩短日期范围后重试。'+e.message);
  }finally{reportBusy=false}
@@ -519,7 +629,7 @@ function statusText(s){
 function reminder(){
  if(viewer)return '';
  const s=statusInfo();
- if(!s.auto&&!db.records.length)return '';
+ if(!s.auto&&!db.records.length&&!db.exams.length)return '';
  return btn('vault',icon('shield')+'<span>'+statusText(s)+'<small>'+(s.auto?(s.ok?'记录与备份一致':'查看备份状态'):'选择本机文件夹，保存后自动备份')+'</small></span>'+icon('right'),'vaultline '+(s.ok?'ok':s.auto&&!s.pending?'attention':''));
 }
 function refreshStatus(){
@@ -530,13 +640,13 @@ function refreshStatus(){
 function hub(){
  const s=statusInfo();
  show('hub','备份与换机',`<div class="vaultGuide">
- <div class="vaultstatus"><strong id="autoLabel">${statusText(s)}</strong><p>本机 ${db.records.length} 条 · 手动核验 ${escapeHTML(s.manual||'暂无')}</p></div>
+ <div class="vaultstatus"><strong id="autoLabel">${statusText(s)}</strong><p>本机 ${db.records.length} 条自测 · ${db.exams.length} 年体检 · 手动核验 ${escapeHTML(s.manual||'暂无')}</p></div>
  ${s.auto?btn('retryAuto','立即备份并核验','primary full'):btn('tree','开启自动备份','primary full')}
  ${btn('exportFile','导出加密文件','soft full')}
  ${btn('import','打开、核验或恢复备份','soft full')}
  <p>自动备份只写入你选择的本机专用文件夹。每次修改后写入并读回核验，保留最近两份、最近 30 个有更新日的末份及每月末份。同一份文件可以同时满足多项。</p>
  ${s.auto?btn('stopAuto','停用或更改自动备份','link full'):'<p>第一次使用，请先新建一个专用空文件夹，例如「糖记备份」。权限不可用时请手动导出。</p>'}
- <details><summary>旧版明文备份</summary><p>仅用于旧设备兼容。文件含全部血糖、备注及设置，任何拿到文件的人都能阅读。</p>${btn('legacy','导出旧版明文 JSON','link full')}</details>
+ <details><summary>旧版明文备份</summary><p>仅用于旧设备兼容。文件含全部血糖、体检、备注及设置，任何拿到文件的人都能阅读。</p>${btn('legacy','导出旧版明文 JSON','link full')}</details>
  <p>换机请先把已核验的加密文件另存到其他设备。请单独保管密码，遗失后无法找回。手动导出文件由你管理。</p></div>`);
 }
 function busy(on,msg){
@@ -599,7 +709,7 @@ function moreAction(a,v){
  case 'sendReport':return nativeUI.share();
  case 'exit':return location.reload();
  case 'readOnly':if(viewer&&session){
-   db=session.data;started=true;closeSheet();day=db.records.length?db.records.at(-1).date:today();month=day.slice(0,7);page='history';render();return
+   db=session.data;started=true;closeSheet();day=db.records.length?db.records.at(-1).date:today();month=day.slice(0,7);page=!db.records.length&&db.exams.length?'exams':'history';render();return
  }
  }
 }
@@ -653,7 +763,13 @@ document.addEventListener('click',async e=>{
  case 'interval':return interval();
  case 'targets':return targetForm();
  case 'privacy':case 'vault':return hub();
- case 'report':return openReport();
+ case 'report':return page==='exams'?examImage():openReport();
+ case 'toExams':return go('exams');
+ case 'afterExams':closeSheet();return go('exams');
+ case 'examImage':return examImage();
+ case 'examEdit':return editExam(v);
+ case 'examRemove':if(!viewer&&db.exams.some(r=>r.year===v))show('labDelete','删除 '+v+' 年体检？','<p>这只会删除该年的体检结果和体检备注。</p>'+btn('close','保留','soft full')+btn('examDelete:'+v,'确认删除','link full'));return;
+ case 'examDelete':if(!viewer&&save({...db,exams:db.exams.filter(r=>r.year!==v)})){closeSheet();go('exams');toast('体检已删除')}return;
  case 'preset':preset=Number(v);if(!isDate(end)||end>today())end=today();start=shift(end,1-preset);return reportForm();
  case 'format':return exportReport(v);
  case 'again':return reportForm();
@@ -683,7 +799,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('submit',e=>{
  e.preventDefault();if(reportBusy||ioBusy||storageError)return;const f=e.target;
  if(f.id==='password')return submitPassword(f); if(f.id==='interval')return useInterval(f);
- if(f.id==='entry')saveEntry(f);
+ if(f.id==='examForm')return saveExam(f);if(f.id==='entry')saveEntry(f);
  if(f.id==='goals')saveGoals(f);
  if(f.id==='chooseDate')setDay(f.elements.date.value);
 });
@@ -707,5 +823,7 @@ function rollover(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)rollover()});
 setInterval(rollover,30000);
 
-window.handleBack=()=>{if(dialog.open)closeSheet();else if(page!=='home')go('home');else if(mobile)nativeUI.minimise()};
+window.handleBack=()=>{if(dialog.open)closeSheet();else if(page==='exams')go('history');else if(page!=='home')go('home');else if(mobile)nativeUI.minimise()};
 read();render();if(mobile&&!started&&!storageError)welcome();
+
+if(mobile&&nativeUI.loaded)nativeUI.loaded();

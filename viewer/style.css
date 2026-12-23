@@ -456,3 +456,43 @@ summary::-webkit-details-marker{display:none}
 #password label,#interval label{display:block;margin-top:16px}
 #notice .error{padding:16px;background:#ffefd8}
 .vaultstatus strong{font-size:1.08rem}#modal .hint{font-size:.92rem}
+
+.examEntry,.examBar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.examEntry{background:#fff;margin:0 0 16px;width:100%;border:1px solid var(--line);border-radius:20px;padding:15px 17px;text-align:left}
+.examEntry>span:nth-child(2){flex:1;min-width:0}
+.examEntry small,.labRow small{display:block;font-weight:450;color:#59616f;font-size:.81rem}
+.examEntry>span:last-child,.examMark{display:flex;align-items:center}
+.examEntry>span:last-child{color:#565c6a;gap:6px}
+.examMark{background:#e4f6f3;color:#00786f;padding:11px;border-radius:14px}
+.examBar{margin:12px 0;flex-wrap:wrap}
+.examBar .primary{min-height:46px;padding:9px 16px;border-radius:16px}
+.examBar .link{min-height:44px;padding:2px}
+.examBar+.pagetitle{margin:10px 0 4px}
+.examIntro{font-size:.92rem;color:#555965;margin-bottom:18px}
+.labGrid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.labPlot.panel{margin:0;min-width:0;padding:18px 16px 10px}
+.labPlot h2,.examBar h2{font-size:1.14rem}
+.labPlot p{font-size:.88rem;color:#50515d}
+.labPlot strong{font-size:1.65rem;margin-right:3px;letter-spacing:-.03em}
+.labScroll{overflow:auto;max-width:100%;scrollbar-width:thin}
+.labScroll svg{display:block;min-width:100%;max-width:none;height:auto}
+.labList.panel{padding:5px 14px}
+.labItem{border-top:1px solid var(--line)}
+.labRow{display:grid;grid-template-columns:1fr 1.1fr 1.13fr auto;align-items:center;text-align:center;min-height:64px;gap:5px;padding:7px 0}
+.labRow>span:first-child{text-align:left;font-weight:600}
+.labRow>.link{padding:0;min-width:44px;min-height:46px;font-size:.92rem}
+.labLabels{font-size:.88rem;color:#565b69}
+.labLabels small,.labItem small{font-size:.73rem}
+.labLabels>span:last-child{min-width:44px}
+.labItem p,.labPreview{white-space:pre-wrap;overflow-wrap:anywhere}
+.labItem p{font-size:.92rem;margin-bottom:15px;color:#4f5766}
+.labPreview{padding-top:9px;border-top:1px solid #dee1e7}
+.labPreview small{display:block}
+.examEmpty{text-align:center}
+.examEmpty .ic{color:#00786f;margin:10px}
+.examEmpty p{margin:15px 0;color:#535966}
+#examForm label{display:block;margin:12px 0;font-weight:600}
+#examForm input,#examForm textarea{margin-top:5px;width:100%;min-width:0;font-weight:500}
+#examForm .hint{margin:6px 0}
+@media(min-width:730px){.labGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.labList.panel{padding:6px 24px}}
+@media(max-width:370px){.examEntry{padding:12px 10px;gap:8px}.examMark{padding:8px}.labList.panel{padding:4px 8px}.labRow{gap:2px}.labLabels small{font-size:.66rem}.labRow>.link{font-size:.83rem}.labPlot.panel{padding:16px 12px 8px}}
